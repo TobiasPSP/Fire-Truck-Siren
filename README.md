@@ -1,87 +1,207 @@
-# Fire Truck Siren v5.4 — three independent sound engines
-PlatformIO for LOLIN ESP32-S2 Mini, MAX98357A, 32 kHz signed 16-bit dual mono I2S. Includes hardware-tested v4.4 mechanical Q2 and pneumatic air horn engine unchanged, plus Fire QSiren Wail v0.2B. No original recordings included.
+# Fire Truck Siren v5.4
 
-## Install from Chrome
+A realistic, real-time fire truck sound generator and control panel for the **LOLIN ESP32-S2 Mini**.
+
+Unlike a sample player, the firmware synthesizes three independent sounds from acoustic models. You can change the virtual motor speed, apply the brake, activate an air horn and run an electronic wail — individually or together. No original audio recordings are distributed.
+
+[Listen to the synthesized audio preview](tests/Q2_v54_priority_mix.wav)
+
+## Quick start
 
 <a href="https://powershell.one/Fire-Truck-Siren/"><img src="images/install-firmware.png" alt="Install Fire Truck Siren firmware in Chrome" width="300"></a>
 
-[Open the browser firmware installer](https://powershell.one/Fire-Truck-Siren/). Connect the S2 Mini with a USB data cable, close serial monitors, click Install, hold BOOT, tap RESET and release BOOT, then select ESP32-S2 in the USB dialog. The installer reflects the most recently published workflow build.
+[Open the browser firmware installer](https://powershell.one/Fire-Truck-Siren/).
 
-## Wiring
-GPIO39 mechanical siren power (momentary), GPIO40 brake (toggle; auto disengage at zero RPM; fresh power press cancels), GPIO2 air horn (momentary), GPIO3 QSiren Wail toggle, GPIO4 lamp toggle, GPIO5 lamp MOSFET output. Buttons connect to 3.3V, internally pulled down, 10 ms debounce. GPIO33 DIN, GPIO35 BCLK, GPIO37 LRCLK. MAX98357A VIN to 5V, GND shared, speaker across amplifier outputs, neither terminal to ground. Do not apply 5V to GPIO.
+1. Connect the ESP32-S2 Mini using a USB data cable.
+2. Close any serial monitor and click **Install** in the browser.
+3. Hold **BOOT**, briefly press **RESET**, then release BOOT.
+4. Select ESP32-S2 in the USB dialog and follow the prompts.
 
-| Function | Input (active high) | Status LED (active high) |
-| --- | --- | --- |
-| Mechanical siren | 39 | 6 (6 Hz powered; solid rotating) |
-| Motor brake | 40 | 7 (2 Hz braking) |
-| Pneumatic air horn | 2 | 8 |
-| QSiren Wail | 3 | 9 |
-| External lights | 4 | 10 |
+The browser installer reflects the most recently published workflow build. To build the current source directly, use [PlatformIO](#build-and-upload-with-platformio).
 
-| Other connection | GPIO |
+## Features
+
+| Function | Description |
 | --- | --- |
-| MOSFET output | 5 |
-| OLED SCL | 13 |
-| OLED SDA | 14 |
-| I2S DIN | 33 |
-| I2S BCLK | 35 |
-| I2S LRCLK | 37 |
+| Mechanical Federal Q2 | Realistic nonlinear acceleration and natural coast-down |
+| Motor brake | Toggleable, speed-dependent stopping time; automatically releases at zero RPM |
+| Pneumatic air horn | Continuous tone with natural pressure buildup and release |
+| Electronic QSiren Wail | Independently latched repeating wail |
+| Intelligent audio mixing | Smooth, non-cumulative priority attenuation |
+| Control panel | Five push buttons and five active-high status LEDs |
+| External lights | GPIO-controlled low-side MOSFET switch |
+| OLED | Four graphical status icons and brake indicator |
 
-## Operation
-GPIO3 press starts the repeating wail, second press stops it (8 ms fade and natural short reflection tail), third press restarts. Holding does not repeat-toggle. The other voices are independent at all times, including braking. Wail persists while the other buttons are operated. All three synthesize independently; the v5.4 output mixer applies non-cumulative priority gains as described below. Q2/horn PCM is bit-for-bit unchanged when Wail is off. Wail output gain 0.145, reflection default 0.55 as approved. No aggressive EQ, diffuse noise or original sample playback.
+## Parts list
 
-## Upload
-Open this folder in PlatformIO. Default env lolin_s2_mini; compiled model headers supplied. No conversion necessary.
-    py -m platformio run -e lolin_s2_mini -t upload
-    py -m platformio device monitor -b 115200
+The complete control panel uses commonly available modules. The display, status LEDs and lamp circuit can be omitted if not required.
 
-## Wail model
-Phase-continuous two-axis interpolated wavetable (128 time rows x 256 phase points), generated from nine harmonic envelopes and their relative phases. Fixed-point Q13 waveform, 24-bit oscillator phase and 32-bit pattern position. Three causal lowpass delay taps at 20,43,76 ms, reflection strength 55%. Added tables 64 KiB, delay ring 4866 bytes, plus small control/filter state. Timing default ~591 ms period with provisional 550 Hz lower pitch, 1139.33 Hz upper pitch, 154 ms rise, 256 ms high hold, 141 ms fall, 40 ms low hold. The original source is only one short clipped excursion; lower pitch and low hold are uncertain.
-Model is compiled, not parsed in firmware. Regenerate with:
-    python tools/compile_wail.py models/Fire_QSiren_Wail.yaml include/wail_data.h
-The current compiler targets the approved model. Reflection and gain defaults in YAML are compile-time parameters.
-Q2 and horn model generation as before:
-    python tools/compile_model.py models/Q2_v31.yaml include/model_data.h
-    python tools/compile_horn.py models/horn_v06B.yaml include/horn_data.h
+| Qty | Component | Specification / notes |
+| ---: | --- | --- |
+| 1 | Microcontroller board | LOLIN ESP32-S2 Mini (3.3 V logic) |
+| 1 | Digital audio amplifier | MAX98357A I²S mono amplifier module |
+| 1 | Speaker | 4 Ω, 5 W recommended; 8 Ω also works at reduced output |
+| 1 | OLED module | SSD1306, 0.96-inch, 128 × 64, four-pin I²C, 3.3 V compatible |
+| 5 | Push buttons | Normally open, momentary; illuminated buttons may combine switch and LED |
+| 5 | Indicator LEDs | High-efficiency, individual anode/cathode connections |
+| 5 | LED resistors | 470 Ω recommended; 330 Ω–1 kΩ according to LED brightness |
+| 1 | N-channel MOSFET | Logic-level, specified low RDS(on) at 2.5–3.3 V gate drive; rated for lamp voltage/current and inrush |
+| 1 | Gate resistor | 100 Ω |
+| 1 | Gate pulldown resistor | 10 kΩ |
+| 2 | I²C pullup resistors | 4.7 kΩ each, only if not fitted to the display module |
+| 1 | Regulated power supply | 5 V, 2 A recommended starting point for MCU and amplifier |
+| As needed | External lights and supply | Optional low-voltage DC load; separate appropriately rated supply and fuse |
+| As needed | Wiring, connectors, enclosure | USB data cable, speaker leads and control-panel wiring |
 
-## Host validation and timing
-    python -m pip install -r requirements.txt
-    python tools/validate_host.py
-    g++ -O2 -std=c++11 -Iinclude tests/stress.cpp -o stress
-    ./stress
-Host test: exact sum of three independent sounds, peak 15295/32767; 60 s overlap/random-control stress, peak 16531/32767, zero clipped samples; GCC C++11/UBSan passed. Isolated legacy PCM identical to v4.4. Measured wail spectrum relative to approved Python v0.2B: RMS -0.025 dB, all eight 350–11000 Hz bands within 0.062 dB. Original excerpt comparison (firmware level normalized back to model): whole RMS -0.83 dB, clean upper plateau +0.10 dB; deliberately not reconstructing distorted transition energy of original. Original absent from archive, optional comparison using python tools/compare_wail_original.py PATH.
-60 s mixed host test mean total render 22.8 us/block, wail mean 4.37 us/block (includes off intervals). Desktop timings are not MCU timings. Actual ESP32 target compile/flash/performance not validated here.
-Monitor output R total / Q mechanical / H horn / W wail (maximum rendering microseconds per block), S deadline misses/blocks, L wail latch, M lamp latch, D display available. Deadline 8000 us, aim comfortably under 6000 us with S=0.
-Diagnostic tone unchanged. Diagnostic_capture generates same 12 s PCM as tests/priority_render.cpp; capture with tools/capture_pcm.py COM7 (replace COM port). The host validator regenerates tests/Q2_v50_all.wav (combined), Q2_v50_wail.wav (wail only), and Q2_v50_wail_reference_AB.wav (approved Python then C++). The current v5.4 production mix preview is included in the repository.
-Timeline: Wail on .25–7.5 s, then 8.5–11 s. Mechanical 1–6 s power then coast, brake 9–10 s. Horn .5–1, 2–3, 3.5–4, 5–6.5 s. Host and diagnostic capture use matching event boundaries.
+## Wiring overview
 
-## Brake dynamics unchanged
-Constant deceleration 750 acoustic Hz/s plus passive drag, stops sooner at lower RPM. Existing v4.4 latch behavior unchanged. tests/brake.cpp verifies it.
+![Wiring overview with all module connections](images/wiring-overview.svg)
 
-## v5.2 controls and display
-The working v5.0 DSP and button algorithms are unchanged. GPIO4 now toggles an external lamp MOSFET on GPIO5 (active high). GPIO5 is no longer an input. On boot all outputs are driven LOW; add a physical 10k gate pulldown to ensure the external MOSFET remains off during reset/flash. Use a 3.3V-compatible logic-level MOSFET, ~100 ohm series gate resistor, common GND, appropriate load protection. Never connect lamps directly to the ESP32.
-Status LEDs (active HIGH): GPIO6 blinks at 6 Hz while motor power is applied, stays solid while RPM > 0 without power (including braking), and turns off at zero RPM. GPIO7 blinks at 2 Hz when brake is engaged, otherwise off. Both begin illuminated and use non-blocking timing. GPIO8 horn button held, GPIO9 wail latched, GPIO10 lamp latched. LEDs use individual current-limiting resistors. GPIO11/12 remain free.
-SSD1306 OLED 128x64 I2C: SDA=14, SCL=13, VCC=3.3V and GND. Pullups to 3.3V, typically 4.7k if not already provided. Auto-detect 0x3C or 0x3D. A single centered row of four 32x16 pixel icons in order lights, mechanical rotor, sine wave, flared air horn; no text. Inactive icons use 25% spatial dither, active white. Rotor remains white at RPM > 0, brake indicated by a bar underneath it only while braking. OLED icons do not blink. Preview tests/SSD1306_status_preview.png shows the exact framebuffer cropped around the icon row, with the requested physical aspect ratio.
-The driver uses Arduino Wire at 400kHz, one 39-byte dirty chunk transaction after an audio block has been queued, only if render time <6000 us. No full-screen transfer in audio loop. Timeout configured to 2ms; OLED missing or failed disables display updates without stopping audio or lamp/LED controls. Reset to retry. Telemetry R/Q/H/W/S/L unchanged; M lamp state and D display available replace A/V.
-Host tests: g++ -std=c++11 -O2 -Iinclude -Itests/mock tests/status.cpp -o status_test; run status_test. Tests blink rates, rollover, phase reset, all 32 masks and exact icon positions, lamp latch, exact framebuffer writes, no redundant transfers and display failure isolation with mocked Wire. The v5.0 independent synthesis tests and their reference generation remain unchanged. Hardware compile, OLED display operation and worst-case audio timing are not yet verified.
+The diagram shows logical connections, not the physical order of pins on the board. Follow the actual board's printed GPIO numbers.
 
-## v5.4 non-cumulative priority mixer
+### GPIO assignments
 
-| RPM | Wail without horn | Wail with horn |
+All push buttons and LEDs are active HIGH. The buttons connect to **3.3 V**, not 5 V.
+
+| Function | Button GPIO | LED GPIO | Behavior |
+| --- | ---: | ---: | --- |
+| Mechanical siren | 39 | 6 | Hold to power motor; 6 Hz blink when powered, solid while coasting/braking |
+| Motor brake | 40 | 7 | Toggle brake; 2 Hz blink while engaged |
+| Air horn | 2 | 8 | Hold for horn; LED solid |
+| QSiren Wail | 3 | 9 | Toggle wail; LED solid while enabled |
+| External lights | 4 | 10 | Toggle MOSFET; LED solid while enabled |
+
+| GPIO | Connection | Direction |
+| ---: | --- | --- |
+| 5 | MOSFET gate via 100 Ω | Output |
+| 13 | OLED SCL | I²C |
+| 14 | OLED SDA | I²C |
+| 33 | Amplifier DIN | I²S data |
+| 35 | Amplifier BCLK | I²S clock |
+| 37 | Amplifier LRC / LRCLK / WS | I²S word select |
+| 11, 12 | Available | Unused |
+| 38 | Unused | Former horn input |
+
+### Push buttons and status LEDs
+
+![Push button and source-current LED circuit](images/button-led-schematic.svg)
+
+The firmware configures internal pulldowns and debounces each button for 10 ms. Wire each normally-open button between its input pin and 3.3 V.
+
+The LEDs use **current sourcing**, not sinking. Connect each LED anode through its own resistor to the specified GPIO; the cathode connects to ground. Do not share one series resistor among multiple LEDs.
+
+### Amplifier, OLED and MOSFET
+
+![Audio, display and MOSFET wiring schematic](images/audio-display-lamp-schematic.svg)
+
+#### MAX98357A audio amplifier
+
+| Amplifier pin | Connect to |
+| --- | --- |
+| VIN | Regulated 5 V |
+| GND | Common ground |
+| DIN | GPIO 33 |
+| BCLK | GPIO 35 |
+| LRC / LRCLK | GPIO 37 |
+| SPK+ / SPK− | Speaker terminals |
+
+The MAX98357A provides a bridge-tied Class-D output. **Neither speaker terminal may connect to ground.** Leave the gain and shutdown/channel-select configuration at the module's normal enabled settings unless its documentation specifies otherwise.
+
+The firmware outputs 32 kHz, signed 16-bit I²S with identical left and right channels. No external master clock is required.
+
+#### SSD1306 OLED
+
+| OLED pin | Connect to |
+| --- | --- |
+| VCC | 3.3 V |
+| GND | Common ground |
+| SCL | GPIO 13 |
+| SDA | GPIO 14 |
+
+I²C addresses 0x3C and 0x3D are detected automatically. Use pullups to **3.3 V** if the module does not already provide them. A missing or failed display does not stop audio, LEDs or lamp control.
+
+#### External lamp output
+
+GPIO 5 drives the gate of an N-channel MOSFET through a 100 Ω series resistor. A 10 kΩ gate-to-source pulldown keeps the MOSFET off during reset.
+
+Connect the lamp between its positive DC supply and the MOSFET drain. Connect the source to the common ground. Choose the MOSFET, wiring, fuse and power supply for the actual lamp voltage, current and inrush. Check the MOSFET's actual pinout before connecting it.
+
+**Do not power the lamps directly from GPIO 5.** Add a suitable flyback diode if switching an inductive load. Do not connect a higher-voltage lamp supply to the ESP32's 5 V or 3.3 V rail.
+
+Use a regulated 5 V supply with adequate current for the amplifier; do not combine independent 5 V power sources without appropriate isolation. Keep all logic and low-side switch grounds common, and keep high-current lamp/speaker return paths away from sensitive logic wiring.
+
+## Operating the control panel
+
+| Control | Action |
+| --- | --- |
+| Mechanical siren | Press and hold to accelerate; release to coast naturally |
+| Brake | First press engages, second disengages; stops automatically at zero speed |
+| Horn | Press and hold; release to hear natural pressure decay |
+| Wail | Press once to enable, again to disable |
+| Lights | Press once to turn on, again to turn off; off at power-up |
+
+A fresh mechanical power-button press cancels an active brake. Pressing the brake while stopped does not arm it.
+
+### OLED indicators
+
+![Actual OLED framebuffer preview](tests/SSD1306_status_preview.png)
+
+Four 32 × 16 pixel icons occupy a centered row, ordered **Lights · Mechanical siren · Wail · Horn**.
+
+- Inactive icons use spatial dithering to appear gray on the monochrome panel.
+- Active icons are white and steady, even when the status LEDs blink.
+- The mechanical icon stays white while the rotor moves.
+- A horizontal bar below the mechanical icon indicates active braking.
+
+### Audio mixing
+
+All three sound engines continue running independently. The mixer changes their output amplitudes without resetting phase or motor speed.
+
+| Mechanical speed | Wail without horn | Wail with horn |
 | ---: | ---: | ---: |
-| 0–4% | 100% | 50% |
+| Below 5% | 100% | 50% |
+| 10% | 90% | 50% |
 | 25% | 75% | 50% |
 | 50% | 50% | 50% |
 | 60–100% | 40% | 40% |
 
-![OLED framebuffer preview](tests/SSD1306_status_preview.png)
+When the horn is pressed, the mechanical siren is reduced to 50% of its normal amplitude. Wail amplitude is the lower of its RPM-dependent gain and 50%; the two attenuation rules never multiply. The horn always plays at its original amplitude.
 
-- When the horn button is held, mechanical siren amplitude is 50% (-6.02 dB); wail amplitude is the lower of 50% and its RPM-based gain. The horn itself remains at its original gain. Attenuations are never multiplied; activating the horn cannot boost the wail.
-- Otherwise, mechanical siren amplitude is unchanged and wail amplitude is 100% below 5% rotor speed; at or above 5%, wail amplitude is 100% minus rotor speed percentage, capped at 60% attenuation (40% remaining amplitude from 60% RPM upward). Rotor speed is acoustic fundamental frequency divided by the calibrated top frequency (1045 Hz). Applies while coasting or braking as well as powered.
-- Gains interpolate linearly over every audio block (normally 8 ms), including crossing the 5% threshold and switching horn priority. Horn-release transition begins when the button is released; the horn's existing natural pressure tail is untouched. Wail remains phase-continuous even when muted, and its reflections are attenuated with the dry signal.
-- Controls, OLED, LEDs, model data and all three sound engines remain unchanged. The OLED and LEDs indicate enabled functions, not audible gain.
-- Host validation: tests/priority_mix.cpp checks 101 RPM targets, non-cumulative horn ceiling, interpolated gains and continuous muted voice processing. tests/priority_render.cpp reproduces the diagnostic capture with the priority mixer. tests/Q2_v54_priority_mix.wav is the 12-second production mix preview (peak 11348/32767, no clipping). 60 second mixed stress test peak 11820/32767, no clipping. ESP32 target compilation and physical timing remain unverified.
+All changes in gain are interpolated over an audio block (normally 8 ms), and RPM attenuation also applies during coasting and braking.
 
+## Build and upload with PlatformIO
 
-## Publish a firmware update
-On GitHub, open **Actions → Publish firmware installer → Run workflow** and select the default branch. The workflow builds the source, publishes the browser installer, and refreshes the [local installer ZIP](https://powershell.one/Fire-Truck-Siren/Fire-Truck-Siren-Chrome-Installer.zip). Extract and run **Start installer.cmd** on Windows or run `python3 start.py` from the extracted directory.
+Open the repository folder in VS Code with PlatformIO installed. Compiled model headers are supplied; no audio conversion is necessary.
+
+Use the default environment, `lolin_s2_mini`:
+
+```powershell
+py -m platformio run -e lolin_s2_mini -t upload
+py -m platformio device monitor -b 115200
+```
+
+The normal firmware needs no additional graphics library.
+
+## Verification and further development
+
+| Resource | Purpose |
+| --- | --- |
+| [Technical guide](docs/technical-guide.md) | Model architecture, performance, validation and regeneration |
+| [Models](models/) | YAML sound abstractions |
+| [Host tests](tests/) | Portable C++ tests and generated audio previews |
+| [Model tools](tools/) | Reference synthesizers and model compilers |
+
+The v5.4 desktop tests passed at all 101 RPM percentages and in a 60-second randomized overlap test with zero clipped samples. The firmware was approved by the project owner; desktop timing is not a measurement of target CPU timing.
+
+## Publish the browser installer
+
+In GitHub, open **Actions → Publish firmware installer → Run workflow** and select the default branch.
+
+The workflow builds the source, publishes the browser installer and refreshes the [local installer ZIP](https://powershell.one/Fire-Truck-Siren/Fire-Truck-Siren-Chrome-Installer.zip). Extract and run **Start installer.cmd** on Windows, or run `python3 start.py` from the extracted directory.
+
+## Hardware references
+
+- [LOLIN S2 Mini documentation and pinout](https://www.wemos.cc/en/latest/s2/s2_mini.html)
+- [MAX98357A product information and datasheet](https://www.analog.com/en/products/MAX98357A.html)
+
+This project is intended for private demonstrations and model applications. Do not use emergency signals on public roads without authorization.

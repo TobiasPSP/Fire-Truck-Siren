@@ -1,0 +1,165 @@
+# Technical guide — Fire Truck Siren v5.4
+
+[Return to build guide](../README.md)
+
+## Architecture
+
+Three independently synthesized sound engines share 32 kHz, signed 16-bit dual-mono I²S. No original recordings or recorded-sample playback are included. The v4.4 mechanical and pneumatic horn models are unchanged, including the absence of the earlier natural-coast quieting.
+
+| Engine | Model | Method |
+| --- | --- | --- |
+| Mechanical Q2 | Q2_v31.yaml | Speed-dependent spectral lookup tables, synthetic noise textures and reflection taps |
+| Pneumatic horn | horn_v06B.yaml | 153 phase-coherent partials represented by optimized phase surfaces, pressure-release snapshots and noise |
+| Electronic wail | Fire_QSiren_Wail.yaml | Phase-continuous interpolated waveform and harmonic envelopes |
+
+### Mechanical siren and brake
+
+Acceleration follows the fitted nonlinear motor curve. Passive coast-down retains linear and quadratic drag. The brake adds constant opposing torque represented as 750 acoustic Hz/s, in addition to passive drag.
+
+The brake toggles on debounced rising edges, only while the rotor is moving. A fresh power press cancels it. When braking to zero while power was held throughout, the next restart requires a fresh power press.
+
+The calibrated top acoustic frequency is 1045 Hz. The mixer uses current acoustic frequency divided by this top frequency as normalized rotor speed.
+
+### Pneumatic horn
+
+The approved v0.6B sound uses 153 phase-coherent partials, fitted release envelopes and band-limited noise. Default horn reflections remain zero; optional environmental profiles are retained in YAML for later implementation.
+
+To avoid the v4.1 overload, the v4.2 implementation evaluates precomputed 1D phase tables and a 2D phase surface across 28 pressure-release snapshots. The optimized tables occupy 480,256 bytes of flash and are not allocated as writable RAM. Re-presses crossfade residual release into the next attack over about 12 ms.
+
+### Electronic wail
+
+| Parameter | Value |
+| --- | --- |
+| Model | Fire QSiren Wail v0.2B |
+| Table | 128 time rows × 256 phase points |
+| Harmonic envelopes | 9 with relative phases |
+| Waveform representation | Fixed-point Q13 |
+| Oscillator phase / pattern position | 24-bit / 32-bit |
+| Pattern period | Approximately 591 ms |
+| Lower / upper pitch | 550 Hz / 1139.33 Hz |
+| Rise / high hold / fall / low hold | 154 / 256 / 141 / 40 ms |
+| Reflection taps | 20, 43, 76 ms |
+| Reflection strength | 55% |
+| Output gain | 0.145 |
+| Additional tables / delay ring | 64 KiB / 4866 bytes |
+
+Lower pitch and low hold are provisional: the source was a short clipped excursion. The model intentionally does not reconstruct distorted transition energy.
+
+## Priority mixer
+
+The mixer uses amplitude, not power. Define the normalized rotor speed as `r = frequency / 1045`.
+
+```text
+rpm_gain = 1.0                         if r < 0.05
+rpm_gain = 1.0 - min(r, 0.60)          otherwise
+
+motor_gain = 0.50                     if horn pressed
+motor_gain = 1.00                     otherwise
+
+wail_gain = min(0.50, rpm_gain)        if horn pressed
+wail_gain = rpm_gain                  otherwise
+
+horn_gain = 1.00
+```
+
+Gains interpolate linearly over each block (normally 256 samples / 8 ms). The horn release transition begins on button release; the natural pressure tail is untouched. Wail synthesis and reflections remain phase-continuous even during attenuation. The OLED and LEDs indicate enabled functions, not gain.
+
+## OLED performance
+
+The SSD1306 driver uses Arduino Wire at 400 kHz. After an audio block is queued, it transfers at most one dirty 32-byte framebuffer chunk (39 bytes including commands), only when rendering took less than 6000 µs.
+
+The I²C timeout is configured to 2 ms. If communication fails, display updates are disabled until reset. There are no full-screen transfers in the audio loop or temporal dithering.
+
+## Build-time model regeneration
+
+The YAML models are compiled, not parsed at runtime. Reflection and gain defaults in YAML are compile-time parameters.
+
+```sh
+python -m pip install -r requirements.txt
+python tools/compile_model.py models/Q2_v31.yaml include/model_data.h
+python tools/compile_horn.py models/horn_v06B.yaml include/horn_data.h
+python tools/compile_wail.py models/Fire_QSiren_Wail.yaml include/wail_data.h
+python tools/draw_icons.py
+```
+
+The horn compiler also generates `horn_tables.h`.
+
+## Host validation
+
+The portable C++ DSP can be tested using g++ on PATH. The independent synthesis validator regenerates the v5.0 reference WAVs; use the v5.4 production mix test for current mixer behavior.
+
+```sh
+python -m pip install -r requirements.txt
+python tools/validate_host.py
+g++ -O2 -std=c++11 -Iinclude tests/priority_mix.cpp -o priority_test
+./priority_test
+g++ -O2 -std=c++11 -Iinclude -Itests/mock tests/status.cpp -o status_test
+./status_test
+g++ -O2 -std=c++11 -Iinclude tests/brake.cpp -o brake_test
+./brake_test brake.raw
+g++ -O2 -std=c++11 -Iinclude tests/stress.cpp -o stress
+./stress
+g++ -O2 -std=c++11 -Iinclude tests/priority_render.cpp -o priority_render
+./priority_render priority.raw all
+```
+
+On Windows use the corresponding executable names. The status test also produces raw OLED framebuffers for visualization.
+
+### Results
+
+| Test | Result |
+| --- | --- |
+| Independent v5.0 three-voice sum | Exact; peak 15295/32767 |
+| Legacy isolated PCM | Identical to v4.4 |
+| Wail relative to approved Python v0.2B | RMS −0.025 dB; eight 350–11000 Hz bands within 0.062 dB |
+| Original wail excerpt comparison | Whole RMS −0.83 dB; clean upper plateau +0.10 dB |
+| v5.4 priority gain targets | All 101 RPM test points; capped, non-cumulative |
+| v5.4 12-second mix | Peak 11348/32767; zero clipped samples |
+| v5.4 60-second overlap stress | Peak 11820/32767; zero clipped samples |
+| Status tests | Blink timing, rollover, phase reset, all 32 masks, latch, I²C fault isolation |
+| C++11/UBSan | Host tests passed |
+
+The [v5.4 audio preview](../tests/Q2_v54_priority_mix.wav) is generated from the actual portable C++ mixer.
+
+Optional original-recording comparison requires a user-supplied original WAV:
+
+```sh
+python tools/compare_original.py PATH_TO_ORIGINAL_WAV
+python tools/compare_wail_original.py PATH_TO_ORIGINAL_WAV
+```
+
+### Diagnostic PCM capture
+
+Upload the `diagnostic_capture` environment, reset the board, close serial monitor and run:
+
+```powershell
+python tools/capture_pcm.py COM7
+```
+
+Replace COM7 with the actual port. This captures PCM produced by the actual ESP32 rather than I²S output. The 12-second host reference uses identical event boundaries. Restore the normal environment afterwards. The `diagnostic_tone` environment generates a 1 kHz test sine wave for I²S verification.
+
+| Voice / control | Test timeline |
+| --- | --- |
+| Wail | 0.25–7.5 s, then 8.5–11 s |
+| Mechanical | 1–6 s power, then coast |
+| Brake | 9–10 s |
+| Horn | 0.5–1, 2–3, 3.5–4, 5–6.5 s |
+
+## Real-time performance
+
+Serial telemetry appears about every two seconds when the serial buffer permits.
+
+| Field | Meaning |
+| --- | --- |
+| R | Maximum total rendering time (µs) |
+| Q | Mechanical rendering time, including gain adjustment |
+| H | Horn rendering time |
+| W | Wail rendering time, including gain adjustment |
+| S | Deadline misses / total blocks |
+| L | Wail latch state |
+| M | Lamp latch state |
+| D | Display available |
+
+The audio block budget is 8000 µs. Aim comfortably below 6000 µs with S=0. Desktop performance measurements are not ESP32 timing measurements; real-time behavior must be evaluated using target telemetry.
+
+The source is approved by the project owner, but this documentation revision does not compile or flash the hardware. Target compilation and worst-case OLED/audio timing are not independently validated here.
