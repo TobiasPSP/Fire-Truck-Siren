@@ -1,4 +1,4 @@
-# Fire Truck Siren — Federal Q2 real-time synthesizer (v3.2)
+# Fire Truck Siren — Federal Q2 real-time synthesizer (v3.3)
 
 <a href="https://powershell.one/Fire-Truck-Siren/"><img src="images/install-firmware.png" alt="Install Fire Truck Siren firmware in Chrome" width="300"></a>
 
@@ -75,6 +75,19 @@ The target compiler generates Q13 wavetable/filtered noise data, and Q14 reflect
 coefficients. The model compiler is targeted to this model's 32kHz rate and
 five noise bands. Long echoes remain available by changing YAML echo_strength.
 The current full-sound preset is reflection strength 3, long echo 0.
+
+## v3.3 natural coast fade
+
+In recording 1, the final coast drops from about −31 dBFS RMS near 104 s
+to −43 dBFS around 123 s, where it approaches the background. Descending
+harmonic tracks still appear late in that interval. Recordings 2 and 3 end
+at higher speeds and cannot verify the low-speed fade. The recordings
+support an audible taper, with no direct measurement of rotor drag or RPM.
+
+The natural coast keeps its pitch trajectory. A smooth acoustic taper
+runs from 185 to 105 Hz of acoustic fundamental, selected from the
+recorded tail and its noise floor. These are tuning points, not mechanical
+RPM. The gain blends over control blocks when power or brake is re-engaged.
 
 ## Validation scope
 The desktop tests exercise identical PCM rendering code, but not the Xtensa

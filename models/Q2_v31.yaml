@@ -46,6 +46,9 @@ motor:
   # v = fundamental/target; fitted from recording 2, extrapolated below 320 Hz.
   coast_linear_per_s: 0.007481396132426563
   coast_quadratic_per_hz_s: 0.0001102889934946532
+  # Empirical audible fade during natural coast, in acoustic fundamental Hz.
+  coast_fade_start_hz: 185
+  coast_fade_end_hz: 105
   stop_below_hz: 0.1
 spectral:
   phase_period_cycles: 28

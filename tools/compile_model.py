@@ -22,6 +22,11 @@ def const(k,v,typ='float'):out.append(f'constexpr {typ} {k} = {fl(v) if typ=="fl
 for k,v in dict(FS=fs,ROWS=rows,N=n,PERIOD=period,BANDS=len(bands)).items():const(k,v,'int')
 for k,v in dict(LO=lo,HI=hi,SCALE=scale,LOW_EXP=s['below_grid_amplitude_exponent']).items():const(k,v)
 m=d['motor'];ctrl=d['controls']
+fade_start_hz=m.get('coast_fade_start_hz',0)
+fade_end_hz=m.get('coast_fade_end_hz',0)
+assert 0<=fade_end_hz<=fade_start_hz<=m['top_acoustic_hz']
+const('COAST_FADE_START_HZ',fade_start_hz)
+const('COAST_FADE_END_HZ',fade_end_hz)
 for k,v in dict(TOP=m['top_acoustic_hz']*ctrl['speed']['default'],TAU=m['acceleration_tau_s']/ctrl['acceleration_multiplier']['default'],ACCEL_SHAPE=m.get('acceleration_shape',0),B=m['coast_linear_per_s']*ctrl['deceleration_multiplier']['default'],C=m['coast_quadratic_per_hz_s']*ctrl['deceleration_multiplier']['default'],STOP=m['stop_below_hz'],BRAKE=ctrl['motor_brake']['linear_damping_per_s'] if ctrl['motor_brake']['enabled'] else 0,REFLECT=ctrl['reflection_strength']['default'],ECHO=ctrl['echo_strength']['default'],GAIN=ctrl['output_gain']['default']).items():const(k,v)
 assert 0<=ctrl['speed']['default']<=1 and 0<=ctrl['reflection_strength']['default']<=3 and 0<=ctrl['echo_strength']['default']<=1
 out.append('static const int16_t TABLE[ROWS][N] = {')

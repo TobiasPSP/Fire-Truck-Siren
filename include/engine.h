@@ -7,7 +7,7 @@ class Engine {
     // All audio-rate DSP uses 32-bit fixed-point arithmetic on the S2.
     // Floating point is restricted to motor/control updates once per block.
     int16_t *ring;
-    double f=0;
+    double f=0, coastGain=1;
     uint32_t phase=0, step=0;
     int row=0, frac=0, lowGain=16384, wetGain[2]={}, noiseGain[model::BANDS]={};
     int prevIn[model::TAPS]={}, prevOut[model::TAPS]={}, noisePos[model::BANDS]={};
@@ -48,7 +48,16 @@ public:
         step=uint32_t(std::llround(hz*PHASE_WRAP/(model::PERIOD*model::FS)));
         double r=std::max(0.,std::min(double(model::ROWS-1),(hz-model::LO)*(model::ROWS-1)/(model::HI-model::LO)));
         row=std::min(int(r),model::ROWS-2);frac=int((r-row)*4096+.5);
-        lowGain=int(16384*std::pow(std::min(1.,hz/model::LO),model::LOW_EXP)+.5);
+        double targetGain=1;
+        if(!power&&!brake&&model::COAST_FADE_START_HZ>model::COAST_FADE_END_HZ){
+            const double x=std::max(0.,std::min(1.,(hz-model::COAST_FADE_END_HZ)/
+                (model::COAST_FADE_START_HZ-model::COAST_FADE_END_HZ)));
+            targetGain=x*x*(3-2*x);
+        }
+        // Blend when power or brake changes so a low-speed restart does not click.
+        coastGain+=(targetGain-coastGain)*std::min(1.,dt/.08);
+        if(coastGain<1e-5)coastGain=0;
+        lowGain=int(16384*coastGain*std::pow(std::min(1.,hz/model::LO),model::LOW_EXP)+.5);
         wetGain[0]=int(16384*model::REFLECT*curve(model::CURVE0,hz)+.5);
         wetGain[1]=int(16384*model::ECHO*curve(model::CURVE1,hz)+.5);
         for(int h=0;h<model::BANDS;h++)noiseGain[h]=int(8192*(model::NOISE[row][h]+(model::NOISE[row+1][h]-model::NOISE[row][h])*frac/4096.)+.5);
