@@ -21,7 +21,7 @@ print('\nSaved',a.output)
 from pathlib import Path
 import numpy as np
 from scipy.io import wavfile
-ref=Path(__file__).resolve().parents[1]/'tests/Q2_v31_capture_reference.wav'
+ref=Path(__file__).resolve().parents[1]/'tests/Q2_v44_combined.wav'
 if ref.exists():
     _,expected=wavfile.read(ref); actual=np.frombuffer(data,dtype='<i2').reshape(-1,2)
     err=actual.astype(float)-expected.astype(float)
