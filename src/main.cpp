@@ -4,16 +4,26 @@
 #include "engine.h"
 #include "motor_control.h"
 #include "horn_engine.h"
+#include "wail_engine.h"
+#include "status_oled.h"
+#include "priority_mix.h"
 #include <new>
 constexpr int POWER_PIN=39, BRAKE_PIN=40, HORN_PIN=2;
-constexpr int AUX1_PIN=3, AUX2_PIN=4, AUX3_PIN=5;
+constexpr int WAIL_PIN=3, LAMP_BUTTON_PIN=4, LAMP_OUT_PIN=5;
+constexpr int LED_PINS[5]={6,7,8,9,10};
 constexpr int BCLK_PIN=35, LRCLK_PIN=37, DATA_PIN=33;
 constexpr int FRAMES=256;
 uint32_t maxRenderUs=0, slowBlocks=0, reportAt=0;
-uint32_t blocks=0, maxSirenUs=0, maxHornUs=0;
+uint32_t blocks=0, maxSirenUs=0, maxHornUs=0, maxWailUs=0;
 Engine *engine=nullptr;
 MotorControl motorControl;
 HornEngine horn;
+WailEngine wail;
+WailToggle wailToggle;
+LampToggle lampToggle;
+StatusOLED oled;
+StatusLEDs leds;
+PriorityMix priorityMix;
 struct Button {
     int pin; bool stable=false,candidate=false; uint32_t changed=0;
     explicit Button(int p):pin(p){}
@@ -25,13 +35,21 @@ struct Button {
     }
 };
 Button power{POWER_PIN},brake{BRAKE_PIN},hornButton{HORN_PIN};
-Button aux1{AUX1_PIN},aux2{AUX2_PIN},aux3{AUX3_PIN};
-uint8_t auxSeen=0;
+Button wailButton{WAIL_PIN},lampButton{LAMP_BUTTON_PIN};
+uint8_t previousStatus=255;
+void outputs(uint8_t mask){
+    if(mask==previousStatus)return;
+    for(int i=0;i<5;i++)digitalWrite(LED_PINS[i],(mask&(1u<<i))?HIGH:LOW);
+    digitalWrite(LAMP_OUT_PIN,(mask&16)?HIGH:LOW);previousStatus=mask;
+}
 void fatal(const char *msg){Serial.println(msg);while(true)delay(1000);}
 void setup(){
+    // Safe outputs from first instruction in setup; external gate pulldown required.
+    digitalWrite(LAMP_OUT_PIN,LOW);pinMode(LAMP_OUT_PIN,OUTPUT);
+    for(int pin:LED_PINS){digitalWrite(pin,LOW);pinMode(pin,OUTPUT);}
     Serial.begin(115200);
     pinMode(POWER_PIN,INPUT_PULLDOWN);pinMode(BRAKE_PIN,INPUT_PULLDOWN);pinMode(HORN_PIN,INPUT_PULLDOWN);
-    pinMode(AUX1_PIN,INPUT_PULLDOWN);pinMode(AUX2_PIN,INPUT_PULLDOWN);pinMode(AUX3_PIN,INPUT_PULLDOWN);
+    pinMode(WAIL_PIN,INPUT_PULLDOWN);pinMode(LAMP_BUTTON_PIN,INPUT_PULLDOWN);
     int16_t *ring=(int16_t*)heap_caps_malloc(Engine::RING*sizeof(int16_t),MALLOC_CAP_8BIT|MALLOC_CAP_INTERNAL);
     if(!ring)ring=(int16_t*)heap_caps_malloc(Engine::RING*sizeof(int16_t),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
     if(!ring)fatal("Delay memory allocation failed");
@@ -40,6 +58,8 @@ void setup(){
     Serial.println("Q2 capture: send c");
     return;
 #endif
+    const bool displayOK=oled.begin();
+    Serial.println(displayOK?"SSD1306 initialized":"SSD1306 not detected; audio remains enabled");
     i2s_config_t cfg={};
     cfg.mode=(i2s_mode_t)(I2S_MODE_MASTER|I2S_MODE_TX);
     cfg.sample_rate=model::FS;cfg.bits_per_sample=I2S_BITS_PER_SAMPLE_16BIT;
@@ -52,7 +72,7 @@ void setup(){
     if(i2s_driver_install(I2S_NUM_0,&cfg,0,nullptr)!=ESP_OK)fatal("I2S install failed");
     if(i2s_set_pin(I2S_NUM_0,&pins)!=ESP_OK)fatal("I2S pin setup failed");
     i2s_zero_dma_buffer(I2S_NUM_0);
-    Serial.printf("Q2 + horn v44: CPU %u MHz, block budget %u us, delay RAM %u bytes\n",getCpuFrequencyMhz(),FRAMES*1000000/model::FS,Engine::RING*sizeof(int16_t));
+    Serial.printf("Q2 + horn + wail v54: CPU %u MHz, block budget %u us, delay RAM %u bytes\n",getCpuFrequencyMhz(),FRAMES*1000000/model::FS,Engine::RING*sizeof(int16_t));
 }
 void loop(){
 #ifdef Q2_CAPTURE
@@ -67,11 +87,16 @@ void loop(){
     int16_t capture[FRAMES*2];
     for(int i=0;i<12*model::FS;){
         int n=std::min(FRAMES,12*model::FS-i);
-        for(int edge:{16000,32000,48000,64000,96000,112000,128000,160000,192000,208000,224000,288000,320000})if(i<edge&&i+n>edge)n=edge-i;
+        for(int edge:{8000,8256,240000,240256,272000,272256,352000,352256,16000,32000,48000,64000,96000,112000,128000,160000,192000,208000,224000,288000,320000})if(i<edge&&i+n>edge)n=edge-i;
         bool pow=i>=32000&&i<192000, br=i>=288000&&i<320000;
         bool active=motorControl.update(pow,br,engine->frequency());
         engine->render(motorControl.powerEnabled(pow),active,capture,n);
-        horn.mix((i>=16000&&i<32000)||(i>=64000&&i<96000)||(i>=112000&&i<128000)||(i>=160000&&i<208000),capture,n);
+        bool hornOn=(i>=16000&&i<32000)||(i>=64000&&i<96000)||(i>=112000&&i<128000)||(i>=160000&&i<208000);
+        auto gains=PriorityMix::targets(engine->frequency()/model::TOP,hornOn);
+        priorityMix.motor(capture,n,gains.motor);
+        horn.mix(hornOn,capture,n);
+        bool w=(i>=8000&&i<240000)||(i>=272000&&i<352000);
+        priorityMix.wail(wail,w,capture,n,gains.wail);
         size_t sent=0;while(sent<size_t(n*4)){size_t k=Serial.write((const uint8_t*)capture+sent,n*4-sent);sent+=k;if(!k)delay(1);}i+=n;
         delay(1);
     }
@@ -79,10 +104,13 @@ void loop(){
 #endif
 
     bool p=power.read(),b=brake.read(),h=hornButton.read();
-    // Reserved expansion buttons: independently debounced, no sound assignment yet.
-    bool a1=aux1.read(),a2=aux2.read(),a3=aux3.read();
-    auxSeen|=(a1?1:0)|(a2?2:0)|(a3?4:0);
+    bool w=wailToggle.update(wailButton.read()),lamp=lampToggle.update(lampButton.read());
     bool activeBrake=motorControl.update(p,b,engine->frequency());
+    // LEDs show actual function state, not momentary toggle-button levels.
+    const bool motorOn=motorControl.powerEnabled(p)&&!activeBrake;
+    const bool moving=engine->frequency()>0;
+    const uint8_t status=statusMask(moving,activeBrake,h,w,lamp);
+    outputs(leds.update(millis(),motorOn,moving,activeBrake,h,w,lamp));
     int16_t pcm[FRAMES*2];
     uint32_t started=micros();
 #ifdef Q2_TEST_TONE
@@ -91,9 +119,14 @@ void loop(){
     for(int i=0;i<FRAMES;i++){pcm[2*i]=pcm[2*i+1]=p?sine[i%32]:0;}
 #else
     engine->render(motorControl.powerEnabled(p),activeBrake,pcm,FRAMES);
+    auto gains=PriorityMix::targets(engine->frequency()/model::TOP,h);
+    priorityMix.motor(pcm,FRAMES,gains.motor);
     uint32_t sirenEnd=micros();
     horn.mix(h,pcm,FRAMES);
     uint32_t hornEnd=micros();
+    priorityMix.wail(wail,w,pcm,FRAMES,gains.wail);
+    uint32_t wailEnd=micros();
+    maxWailUs=std::max(maxWailUs,wailEnd-hornEnd);
     maxSirenUs=std::max(maxSirenUs,sirenEnd-started);
     maxHornUs=std::max(maxHornUs,hornEnd-sirenEnd);
 #endif
@@ -103,9 +136,11 @@ void loop(){
     ++blocks;
     size_t written=0;
     if(i2s_write(I2S_NUM_0,pcm,sizeof(pcm),&written,portMAX_DELAY)!=ESP_OK||written!=sizeof(pcm))fatal("I2S write failed");
+    // Transfer one dirty OLED chunk only after queuing audio. Skip when DSP runs long.
+    if(elapsed<6000)oled.service(status);
     if(millis()-reportAt>=2000){
-        char msg[128];int n=snprintf(msg,sizeof(msg),"R=%lu Q=%lu H=%lu S=%lu/%lu A=%u%u%u V=%u%u%u\n",(unsigned long)maxRenderUs,(unsigned long)maxSirenUs,(unsigned long)maxHornUs,(unsigned long)slowBlocks,(unsigned long)blocks,unsigned(a1),unsigned(a2),unsigned(a3),unsigned(bool(auxSeen&1)),unsigned(bool(auxSeen&2)),unsigned(bool(auxSeen&4)));
-        if(n>0&&n<int(sizeof(msg))&&Serial.availableForWrite()>=n){Serial.write((const uint8_t*)msg,n);auxSeen=0;}
-        reportAt=millis();maxRenderUs=0;slowBlocks=0;blocks=0;maxSirenUs=0;maxHornUs=0;
+        char msg[128];int n=snprintf(msg,sizeof(msg),"R=%lu Q=%lu H=%lu W=%lu S=%lu/%lu L=%u M=%u D=%u\n",(unsigned long)maxRenderUs,(unsigned long)maxSirenUs,(unsigned long)maxHornUs,(unsigned long)maxWailUs,(unsigned long)slowBlocks,(unsigned long)blocks,unsigned(w),unsigned(lamp),unsigned(oled.available()));
+        if(n>0&&n<int(sizeof(msg))&&Serial.availableForWrite()>=n){Serial.write((const uint8_t*)msg,n);}
+        reportAt=millis();maxRenderUs=0;slowBlocks=0;blocks=0;maxSirenUs=0;maxHornUs=0;maxWailUs=0;
     }
 }
