@@ -1,8 +1,17 @@
 # Fire Truck Siren — Federal Q2 real-time synthesizer (v3.2)
+
+<a href="https://powershell.one/Fire-Truck-Siren/"><img src="images/install-firmware.png" alt="Install Fire Truck Siren firmware in Chrome" width="300"></a>
+
 Same v2.9 acoustic spectrum; updated motor curve. Same power/brake/GPIO wiring. The original host
 render was valid but did not exercise the CPU deadline or I2S transport.
 
-## Upload
+## Install from Chrome
+
+[Open the firmware installer](https://powershell.one/Fire-Truck-Siren/) in desktop Chrome. Connect the S2 Mini with a USB data cable and close any serial monitor. Click **Install Fire Truck Siren**.
+
+Leave the USB selection dialog open. On the board, hold BOOT, tap RESET, then release BOOT. When the USB list updates, select **ESP32-S2** and click **Connect**. Confirm the installation when prompted.
+
+## Build and upload with PlatformIO
 Open this directory in PlatformIO. Default environment is lolin_s2_mini.
 The compiled header is supplied; no Python or model conversion needed.
 ```powershell
