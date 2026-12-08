@@ -3,6 +3,10 @@ import numpy as np,yaml,sys
 from scipy import signal
 from pathlib import Path
 src,dst=map(Path,sys.argv[1:]);m=yaml.safe_load(src.read_text());d=m['source'];fs=m['sample_rate_hz'];assert fs==32000
+# This compiler is the expensive half of the design. Move trigonometry,
+# nonlinear envelope functions, filters and noise shaping to a desktop
+# where their cost is irrelevant to the embedded 32 kHz deadline.
+# The output is deterministic synthesized data; no original PCM is stored.
 Q=1<<24;B=32;dt=B/fs;rng=np.random.default_rng(42)
 def q(v):return round(float(v)*Q)
 def decay(t):return q(np.exp(-dt/t))
@@ -39,18 +43,31 @@ lines+=['static constexpr const int32_t* JITTER[2]={JITTER0,JITTER1};','static c
 dst.write_text('\n'.join(lines)+'\n')
 # V4.2: pressure-release surfaces, derived entirely from the harmonic model.
 # Single-family tables need only one phase axis. Cross terms retain both.
+# Use more snapshots during the fast-changing initial pressure release and
+# fewer during the slow tail. This preserves time-dependent harmonic balance
+# while avoiding hundreds of larger 2D flash surfaces.
 times=np.array([0,2,4,6,8,12,16,20,25,32,40,50,64,80,100,128,160,200,256,320,400,512,640,800,1024,1280,1600,1800])
 out=['#pragma once','#include <stdint.h>','namespace horn_tables {','constexpr int COUNT=%d;'%len(times),'static constexpr uint16_t TIMES[COUNT]='+arr(times)+';']
+# Partition partials according to their two integer harmonic orders.
+# If either order is zero, the partial needs only one phase coordinate.
+# Only genuine cross-family partials require the larger 2D surface.
+# This factorization saves both flash and interpolation operations.
 for g,(nx,ny) in enumerate([(256,1),(1,128),(128,64)]):
  ps=[p for p in d['partials'] if (0 if p['orders'][1]==0 else 1 if p['orders'][0]==0 else 2)==g]
  a=np.arange(nx)[:,None]/nx;b=np.arange(ny)[None,:]/ny
  surfaces=[]; curves=[]; weights=[]
  for p in ps:
   i,j=p['orders'];w,t1,t2=p['release_curve']
+  # Divide by the interpolation response (sinc squared on each axis)
+  # to compensate for the predictable amplitude loss of linear table
+  # interpolation, preserving the fitted harmonic spectrum.
   surfaces.append((p['amplitude']*np.cos(2*np.pi*(i*a+j*b)+p['phase_rad'])/(np.sinc(i/nx)**2*np.sinc(j/ny)**2)).ravel())
   curves.append(w*np.exp(-times/1000/t1)+(1-w)*np.exp(-times/1000/t2))
   weights.append(p['amplitude']**2)
  curves=np.array(curves)
+ # Offline matrix multiplication combines every phase-coherent partial
+ # with its own release curve. Runtime evaluates a few summed surfaces
+ # instead of revisiting all 153 oscillators and envelopes per sample.
  data=curves.T@np.array(surfaces)
  assert np.max(abs(data))<1
  out.append('static const int16_t G%d[COUNT][%d]={'%(g,nx*ny))
