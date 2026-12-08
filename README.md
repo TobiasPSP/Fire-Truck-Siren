@@ -115,3 +115,7 @@ Default brake and coast coefficients are unchanged. Both buttons still work.
 Original field recordings and listening comparisons containing excerpts of them
 are excluded. All included WAVs are synthesized output. The original source
 analysis and recordings are not needed to build or run this firmware.
+
+## Publish a firmware update
+
+On GitHub, open **Actions → Publish firmware installer → Run workflow** and select the default branch. A successful run publishes the browser installer and refreshes the [local installer ZIP](https://powershell.one/Fire-Truck-Siren/Fire-Truck-Siren-Chrome-Installer.zip) from the same build. Download the ZIP again to refresh a local copy. Extract it and run **Start installer.cmd** on Windows, or run `python3 start.py` from the extracted folder.

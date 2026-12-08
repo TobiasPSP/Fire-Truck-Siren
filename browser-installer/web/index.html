@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fire Truck Siren Firmware Installer</title>
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#101419;color:#eef6fa}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:1rem;box-sizing:border-box}
+main{width:min(100%,36rem);box-sizing:border-box;padding:2rem;background:#19212a;border:1px solid #354450;border-radius:20px}
+h1{line-height:1.15;margin:0}p{color:#b1c2cf}button{padding:.8rem 1.5rem;border:0;border-radius:10px;background:#77dcc7;color:#102522;font:700 1rem system-ui;cursor:pointer}
+.board-photo{display:block;width:min(180px,55%);height:auto;margin:0.25rem auto 0}
+</style>
+<main>
+<h1>Fire Truck Siren Firmware Installer</h1>
+<p>Federal Q2 real-time synthesizer for the LOLIN S2 Mini.</p>
+<img class="board-photo" src="./s2-mini.png" alt="Purple S2 Mini board with its USB-C port and BOOT and RESET buttons" width="180" height="180">
+<p>Connect the S2 Mini with a USB data cable and close any serial monitor. Then click the button below.</p>
+<esp-web-install-button manifest="./manifest.json">
+  <button slot="activate">Install Fire Truck Siren</button>
+  <span slot="unsupported">Open this page in desktop Chrome.</span>
+</esp-web-install-button>
+<p>Leave the USB selection dialog open. On the board, hold BOOT (marked <code>0</code>), tap RESET (marked <code>RST</code>), then release BOOT to enter bootloader mode. When the USB list updates, select <strong>ESP32-S2</strong> and click <strong>Connect</strong>.</p>
+<p>After a successful upload, you may need to reset the board by pressing <code>RST</code> or briefly disconnecting it from USB power.</p>
+<script>document.querySelector("esp-web-install-button").setAttribute("manifest", "./manifest.json?v=" + Date.now());</script>
+</main>
+</html>
+
