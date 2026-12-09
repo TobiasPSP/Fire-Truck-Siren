@@ -1,10 +1,10 @@
-# Technical guide — Fire Truck Siren v5.5
+# Technical guide — Fire Truck Siren v5.6
 
 [Return to build guide](../README.md)
 
 ## Architecture
 
-Three independently synthesized sound engines share 32 kHz, signed 16-bit dual-mono I²S. No original recordings or recorded-sample playback are included. The intrinsic mechanical and pneumatic acoustic models are unchanged, including the absence of the earlier natural-coast quieting. v5.5 changes only motor coast and brake physics.
+Three independently synthesized sound engines share 32 kHz, signed 16-bit dual-mono I²S. No original recordings or recorded-sample playback are included. The intrinsic mechanical and pneumatic acoustic models are unchanged, including the absence of the earlier natural-coast quieting. v5.5 changes only motor coast and brake physics; v5.6 refines the final natural coast-down.
 
 | Engine | Model | Method |
 | --- | --- | --- |
@@ -16,7 +16,11 @@ Three independently synthesized sound engines share 32 kHz, signed 16-bit dual-m
 
 Acceleration follows the original fitted nonlinear motor curve. v5.5 uses constant friction A=0.84864 Hz/s and quadratic drag C=0.00011982 (Hz s)^-1. Let r=f/1045, x=clamp(1-r/0.20,0,1). The passive drag multiplier is 1+0.65*(exp(3*x)-1)/(exp(3)-1). At or above 20% RPM it is exactly 1; at zero it approaches 1.65. Active brake adds 375 acoustic Hz/s independently of this multiplier (half the v5.4 torque). Integrate at 1 ms using the midpoint method, clamp at the existing 0.1 Hz stop threshold. The constant/quadratic terms were fitted to recording 1; the extra boost is a perceptual refinement rather than a measured physical friction law.
 
-The authoritative v5.5 physics parameters reside in `include/motor_profile.h`, separate from the legacy acoustic model YAML and generated header. Regenerating the original acoustic tables therefore does not revert the new motor dynamics. The legacy B, C and BRAKE constants in the generated acoustic header are no longer used by the engine. Existing v5.4 PCM and timing results below are historical, not v5.5 target verification.
+**v5.6 final coast:** when the unpowered, unbraked rotor reaches 6% of maximum speed (62.7 Hz), start a three-second time ramp that blends the existing instantaneous v5.5 boost toward +100% of base passive drag. The blend fraction increases linearly with elapsed time; after three seconds the multiplier is exactly 2 until standstill. Powered acceleration, active brake torque and acoustic synthesis (including noise) remain unchanged. The ramp state resets on power, active brake, or standstill. The final coast is a listening-guided correction.
+
+Host verification of the v5.6 coast with the original acoustic tables: 3.5 s powered spin-up, threshold crossed at 81.839 s, complete stop at 114.091 s, peak 7494/32767. Rendered PCM matched the approved 6% preview byte-for-byte. Existing brake, priority mixer, stress and status host regressions passed. The 60-second overlap stress test had zero clipped samples. Target compilation and hardware validation remain separate.
+
+The authoritative motor physics parameters reside in `include/motor_profile.h`, separate from the legacy acoustic model YAML and generated header. Regenerating the original acoustic tables therefore does not revert the new motor dynamics. The legacy B, C and BRAKE constants in the generated acoustic header are no longer used by the engine. Existing v5.4 PCM and timing results below are historical, not v5.5 target verification.
 
 The brake toggles on debounced rising edges, only while the rotor is moving. A fresh power press cancels it. When braking to zero while power was held throughout, the next restart requires a fresh power press.
 
@@ -121,7 +125,7 @@ On Windows use the corresponding executable names. The status test also produces
 | Status tests | Blink timing, rollover, phase reset, all 32 masks, latch, I²C fault isolation |
 | C++11/UBSan | Host tests passed |
 
-The [v5.5 browser audio demos](https://powershell.one/Fire-Truck-Siren/demo.html) are rendered from the current portable C++ firmware during the installer publishing workflow. The previous v5.4 WAV remains a historical reference. Run `python browser-installer/render_demo.py OUTPUT_DIRECTORY` locally on a system with g++ to regenerate the two WAVs (create the output directory first).
+The [v5.6 browser audio demos](https://powershell.one/Fire-Truck-Siren/demo.html) are rendered from the current portable C++ firmware during the installer publishing workflow. The previous v5.4 WAV remains a historical reference. Run `python browser-installer/render_demo.py OUTPUT_DIRECTORY` locally on a system with g++ to regenerate the two WAVs (create the output directory first).
 
 Optional original-recording comparison requires a user-supplied original WAV:
 

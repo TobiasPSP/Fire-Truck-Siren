@@ -15,6 +15,7 @@ int main(int argc, char** argv) {
     if (!out) return 2;
     int16_t pcm[64];
     int ms = 0, tail = 0, peak = 0;
+    int threshold = -1, stopped = -1;
     while (ms < 240000) {
         bool power = ms < 3500;
         e.render(power, false, pcm, 32);
@@ -24,11 +25,15 @@ int main(int argc, char** argv) {
         }
         if (std::fwrite(pcm, 4, 32, out) != 32) return 3;
         ++ms;
+        if(!power && threshold<0 && e.frequency()<=.06*model::TOP) threshold=ms;
+        if(!power && stopped<0 && e.frequency()==0.) stopped=ms;
         if (!power && e.frequency() == 0) {
             if (++tail >= 1000) break;
         }
     }
     std::fclose(out);
     assert(tail >= 1000 && peak < 32767);
+    // Approved v5.6 reference trajectory; allow small host rounding differences.
+    assert(std::abs(threshold-81839)<=2 && std::abs(stopped-114091)<=2);
     std::printf("Natural coast: %.3f s including spin-up and tail; peak %d/32767\n", ms/1000., peak);
 }

@@ -11,8 +11,8 @@ def render_demo(output):
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         for source, name, args in (
-            ("priority_render.cpp", "demo-v55.wav", ["all"]),
-            ("coast_demo.cpp", "coast-v55.wav", []),
+            ("priority_render.cpp", "demo-v56.wav", ["all"]),
+            ("coast_demo.cpp", "coast-v56.wav", []),
         ):
             executable = tmp / "render"
             raw = tmp / "render.raw"

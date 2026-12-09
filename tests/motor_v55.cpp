@@ -13,6 +13,9 @@ int main(){
         assert(v<=previous && v>=0); previous=v;
     }
     assert(std::abs(drag(100,top,true)-drag(100,top,false)-375)<1e-10);
+    assert(std::abs(drag(50,top,false,1.)-2.*(A+C*50.*50.))<1e-10);
+    assert(std::abs(drag(50,top,false,.5)-(A+C*50.*50.)*(1.+.5*(1.+boost(50,top))))<1e-10);
+    assert(std::abs(coast(60,top,dt,false,stop,3.,true)-coast(60,top,dt,false,stop,4.,true))<1e-12);
     for(bool brake : {false,true}){
         double last=0;
         for(double start : {25.,200.,478.5,522.5,1045.}){

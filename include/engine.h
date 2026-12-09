@@ -23,6 +23,9 @@ class Engine {
     // Physical speed and oscillator phase are different states: changing speed
     // changes the phase increment, never the existing phase.
     double f=0;
+    // Final natural coast ramp, timed in rendered audio seconds.
+    double lowElapsed=0.;
+    bool lowStarted=false;
     uint32_t phase=0, step=0;
     int row=0, frac=0, lowGain=16384, wetGain[2]={}, noiseGain[model::BANDS]={};
     int prevIn[model::TAPS]={}, prevOut[model::TAPS]={}, noisePos[model::BANDS]={};
@@ -54,6 +57,7 @@ public:
         const double dt=double(count)/model::FS;
         double next;
         if(power&&!brake){
+            lowElapsed=0.;lowStarted=false;
             // Analytic solution for the calibrated acceleration law. The speed-dependent
             // term reduces acceleration as the rotor approaches its terminal speed;
             // neither a linear RPM ramp nor an arbitrary fixed duration reproduces this.
@@ -70,7 +74,14 @@ public:
             // The acoustic model is independent of the coast law. A small
             // control-rate solver implements the listening-approved low-speed
             // drag increase; the phase accumulator and waveform bank stay intact.
-            next=motor_profile::coast(f,model::TOP,dt,brake,model::STOP);
+            // The final ramp applies only during uninterrupted passive coast.
+            // Power, active braking and standstill reset its timer.
+            if(brake || f<=model::STOP || f>model::TOP*motor_profile::FINAL_RAMP_START){
+                lowElapsed=0.;lowStarted=false;
+            }else lowStarted=true;
+            next=motor_profile::coast(f,model::TOP,dt,brake,model::STOP,lowElapsed,lowStarted);
+            if(lowStarted)lowElapsed=std::min(motor_profile::FINAL_RAMP_SECONDS,lowElapsed+dt);
+            if(next==0.){lowElapsed=0.;lowStarted=false;}
             if(next<model::STOP)next=0;
         }
         // Integral of speed approximated by trapezoidal rule over 1ms.

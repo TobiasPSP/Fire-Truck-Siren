@@ -95,7 +95,7 @@ void setup(){
     if(i2s_driver_install(I2S_NUM_0,&cfg,0,nullptr)!=ESP_OK)fatal("I2S install failed");
     if(i2s_set_pin(I2S_NUM_0,&pins)!=ESP_OK)fatal("I2S pin setup failed");
     i2s_zero_dma_buffer(I2S_NUM_0);
-    Serial.printf("Q2 + horn + wail v55: CPU %u MHz, block budget %u us, delay RAM %u bytes\n",getCpuFrequencyMhz(),FRAMES*1000000/model::FS,Engine::RING*sizeof(int16_t));
+    Serial.printf("Q2 + horn + wail v56: CPU %u MHz, block budget %u us, delay RAM %u bytes\n",getCpuFrequencyMhz(),FRAMES*1000000/model::FS,Engine::RING*sizeof(int16_t));
 }
 void loop(){
 #ifdef Q2_CAPTURE
