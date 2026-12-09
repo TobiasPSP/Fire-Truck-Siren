@@ -12,7 +12,6 @@ Unlike a sample player, the firmware synthesizes three independent sounds from a
 
 **[▶ Play the Fire Truck Siren audio demos](https://powershell.one/Fire-Truck-Siren/demo.html)**
 
-[Play the 12-second WAV directly](https://powershell.one/Fire-Truck-Siren/demo-v56.wav) · [Play the complete natural coast-down WAV](https://powershell.one/Fire-Truck-Siren/coast-v56.wav)
 
 The audio player opens on the project website, not in GitHub's raw file viewer. Press Play in the browser's audio controls. The short demo features all three voices and the brake; the extended demo lets the mechanical siren coast all the way to zero without braking.
 
