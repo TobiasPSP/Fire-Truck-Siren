@@ -73,3 +73,9 @@ with ZipFile(output / zip_name, "w", ZIP_DEFLATED) as z:
 with ZipFile(output / zip_name) as z:
     assert z.testzip() is None
 print(f"Packaged {config['name']} {version}, including {zip_name}")
+
+# Publish audio from the same checked-out source as the firmware. Keep the
+# large demonstration WAVs out of the offline firmware-installer ZIP.
+from render_demo import render_demo
+render_demo(output)
+shutil.copyfile(assets / "web" / "demo.html", output / "demo.html")

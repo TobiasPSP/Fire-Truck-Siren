@@ -121,7 +121,7 @@ On Windows use the corresponding executable names. The status test also produces
 | Status tests | Blink timing, rollover, phase reset, all 32 masks, latch, I²C fault isolation |
 | C++11/UBSan | Host tests passed |
 
-The [v5.4 audio preview](../tests/Q2_v54_priority_mix.wav) is generated from the actual portable C++ mixer.
+The [v5.5 browser audio demos](https://powershell.one/Fire-Truck-Siren/demo.html) are rendered from the current portable C++ firmware during the installer publishing workflow. The previous v5.4 WAV remains a historical reference. Run `python browser-installer/render_demo.py OUTPUT_DIRECTORY` locally on a system with g++ to regenerate the two WAVs (create the output directory first).
 
 Optional original-recording comparison requires a user-supplied original WAV:
 
