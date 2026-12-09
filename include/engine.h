@@ -1,5 +1,6 @@
 #pragma once
 #include "model_data.h"
+#include "motor_profile.h"
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
@@ -66,17 +67,10 @@ public:
             }
         }
         else {
-            // Constant brake torque adds a speed-independent deceleration.
-            // Symmetric half steps around the exact passive coast solution.
-            // With brake off, this is exactly the original coast calculation.
-            // Passive drag contains linear and quadratic terms. Integrate their exact
-            // coast solution between half-steps of constant brake torque. Braking time
-            // therefore depends on starting speed, and turning off the brake restores
-            // the natural coast law with no discontinuity in frequency.
-            const double b=model::B, decay=std::exp(-b*dt);
-            const double halfBrake=brake?model::BRAKE_HZ_PER_S*dt*.5:0.;
-            const double v=std::max(0.,f-halfBrake);
-            next=std::max(0.,v*decay/(1+model::C/b*v*(1-decay))-halfBrake);
+            // The acoustic model is independent of the coast law. A small
+            // control-rate solver implements the listening-approved low-speed
+            // drag increase; the phase accumulator and waveform bank stay intact.
+            next=motor_profile::coast(f,model::TOP,dt,brake,model::STOP);
             if(next<model::STOP)next=0;
         }
         // Integral of speed approximated by trapezoidal rule over 1ms.

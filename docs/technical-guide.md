@@ -1,10 +1,10 @@
-# Technical guide — Fire Truck Siren v5.4
+# Technical guide — Fire Truck Siren v5.5
 
 [Return to build guide](../README.md)
 
 ## Architecture
 
-Three independently synthesized sound engines share 32 kHz, signed 16-bit dual-mono I²S. No original recordings or recorded-sample playback are included. The v4.4 mechanical and pneumatic horn models are unchanged, including the absence of the earlier natural-coast quieting.
+Three independently synthesized sound engines share 32 kHz, signed 16-bit dual-mono I²S. No original recordings or recorded-sample playback are included. The intrinsic mechanical and pneumatic acoustic models are unchanged, including the absence of the earlier natural-coast quieting. v5.5 changes only motor coast and brake physics.
 
 | Engine | Model | Method |
 | --- | --- | --- |
@@ -14,7 +14,9 @@ Three independently synthesized sound engines share 32 kHz, signed 16-bit dual-m
 
 ### Mechanical siren and brake
 
-Acceleration follows the fitted nonlinear motor curve. Passive coast-down retains linear and quadratic drag. The brake adds constant opposing torque represented as 750 acoustic Hz/s, in addition to passive drag.
+Acceleration follows the original fitted nonlinear motor curve. v5.5 uses constant friction A=0.84864 Hz/s and quadratic drag C=0.00011982 (Hz s)^-1. Let r=f/1045, x=clamp(1-r/0.20,0,1). The passive drag multiplier is 1+0.65*(exp(3*x)-1)/(exp(3)-1). At or above 20% RPM it is exactly 1; at zero it approaches 1.65. Active brake adds 375 acoustic Hz/s independently of this multiplier (half the v5.4 torque). Integrate at 1 ms using the midpoint method, clamp at the existing 0.1 Hz stop threshold. The constant/quadratic terms were fitted to recording 1; the extra boost is a perceptual refinement rather than a measured physical friction law.
+
+The authoritative v5.5 physics parameters reside in `include/motor_profile.h`, separate from the legacy acoustic model YAML and generated header. Regenerating the original acoustic tables therefore does not revert the new motor dynamics. The legacy B, C and BRAKE constants in the generated acoustic header are no longer used by the engine. Existing v5.4 PCM and timing results below are historical, not v5.5 target verification.
 
 The brake toggles on debounced rising edges, only while the rotor is moving. A fresh power press cancels it. When braking to zero while power was held throughout, the next restart requires a fresh power press.
 

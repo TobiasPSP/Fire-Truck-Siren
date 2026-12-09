@@ -1,6 +1,8 @@
-# Fire Truck Siren v5.4
+# Fire Truck Siren v5.5
 
 A realistic, real-time fire truck sound generator and control panel for the **LOLIN ESP32-S2 Mini**.
+
+**New in v5.5:** more natural low-RPM spin-down with constant friction and quadratic drag, an exponential passive-drag boost below 20% RPM reaching +65% at zero, and half the previous active brake torque. The acoustic tables, powered acceleration, controls and mixer are unchanged. The downloadable v5.4 demo below is retained as a historical audio example. Target firmware must be rebuilt via the installer workflow.
 
 Unlike a sample player, the firmware synthesizes three independent sounds from acoustic models. You can change the virtual motor speed, apply the brake, activate an air horn and run an electronic wail — individually or together. No original audio recordings are distributed.
 
